@@ -26,7 +26,7 @@ export default defineConfig({
   // Build output
   output: 'static',
   build: {
-    // Inline small assets
-    inlineStylesheets: 'auto',
+    // Inline stylesheets to eliminate render-blocking CSS requests (#67)
+    inlineStylesheets: 'always',
   },
 });
