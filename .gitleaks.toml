@@ -1,0 +1,14 @@
+title = "Gitleaks config for ws-cartranspor-au"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Browser localStorage key name for lead attribution (not a secret)"
+paths = [
+  '''^public/lead-attribution-core\.js$''',
+]
+regexTarget = "match"
+regexes = [
+  '''export const ATTRIBUTION_STORAGE_KEY = 'mh_lead_attribution_v1';?''',
+]
