@@ -68,37 +68,64 @@ export function validateHomepageStylesheetLinks(homepageHtml, outDir) {
   return hrefs;
 }
 
+/**
+ * Extracts concatenated CSS from inline <style> blocks in an HTML document.
+ */
+export function extractInlineStyles(html) {
+  return [...(html ?? '').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
+    .map(([, css]) => css)
+    .join('\n');
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const outDir = path.resolve(process.argv[2] || 'dist');
   const astroDir = path.join(outDir, '_astro');
+  const homepagePath = path.join(outDir, 'index.html');
+
+  if (!existsSync(homepagePath)) {
+    console.error(`✖ CSS Integrity Guard: ${homepagePath} not found.`);
+    process.exit(1);
+  }
+  const homepageHtml = readFileSync(homepagePath, 'utf8');
 
   let cssFiles = [];
-  try {
-    cssFiles = readdirSync(astroDir)
-      .filter((file) => file.endsWith('.css'))
-      .map((file) => path.join(astroDir, file));
-  } catch (err) {
-    console.error(`✖ CSS Integrity Guard: failed to read ${astroDir}: ${err.message}`);
-    process.exit(1);
-  }
-  if (cssFiles.length === 0) {
-    console.error(`✖ CSS Integrity Guard: no compiled .css files found in ${astroDir}.`);
-    process.exit(1);
+  if (existsSync(astroDir)) {
+    try {
+      cssFiles = readdirSync(astroDir)
+        .filter((file) => file.endsWith('.css'))
+        .map((file) => path.join(astroDir, file));
+    } catch (err) {
+      console.error(`✖ CSS Integrity Guard: failed to read ${astroDir}: ${err.message}`);
+      process.exit(1);
+    }
   }
 
-  // Validate the largest emitted stylesheet (the shared Tailwind bundle).
-  const primaryCssPath = cssFiles
-    .map((file) => ({ file, size: readFileSync(file).length }))
-    .sort((a, b) => b.size - a.size)[0].file;
+  let cssSourceLabel;
+  let cssContent;
+  if (cssFiles.length > 0) {
+    // Validate the largest emitted stylesheet (the shared Tailwind bundle).
+    const primaryCssPath = cssFiles
+      .map((file) => ({ file, size: readFileSync(file).length }))
+      .sort((a, b) => b.size - a.size)[0].file;
+    cssSourceLabel = path.basename(primaryCssPath);
+    cssContent = readFileSync(primaryCssPath, 'utf8');
+  } else {
+    // When build.inlineStylesheets is 'always', validate the inlined <style> CSS on the homepage.
+    cssContent = extractInlineStyles(homepageHtml);
+    if (!cssContent.trim()) {
+      console.error(
+        `✖ CSS Integrity Guard: no compiled .css files found in ${astroDir} and no inline <style> CSS found in ${homepagePath}.`
+      );
+      process.exit(1);
+    }
+    cssSourceLabel = 'index.html inline <style>';
+  }
 
   try {
-    const result = validateCssIntegrity(readFileSync(primaryCssPath, 'utf8'));
-    const homepagePath = path.join(outDir, 'index.html');
-    if (!existsSync(homepagePath))
-      throw new Error(`CSS Integrity Guard: ${homepagePath} not found.`);
-    validateHomepageStylesheetLinks(readFileSync(homepagePath, 'utf8'), outDir);
+    const result = validateCssIntegrity(cssContent);
+    validateHomepageStylesheetLinks(homepageHtml, outDir);
     console.log(
-      `✔ CSS Integrity Guard passed: ${path.basename(primaryCssPath)} (${(result.sizeBytes / 1024).toFixed(1)} KiB) verified with ${result.verifiedTokens.length} critical brand tokens; homepage stylesheet links resolve.`
+      `✔ CSS Integrity Guard passed: ${cssSourceLabel} (${(result.sizeBytes / 1024).toFixed(1)} KiB) verified with ${result.verifiedTokens.length} critical brand tokens; homepage stylesheet links resolve.`
     );
   } catch (err) {
     console.error(`✖ ${err.message}`);

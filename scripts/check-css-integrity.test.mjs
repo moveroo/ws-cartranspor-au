@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   DEFAULT_REQUIRED_TOKENS,
   MIN_STYLESHEET_BYTES,
+  extractInlineStyles,
   validateCssIntegrity,
   validateHomepageStylesheetLinks,
 } from './check-css-integrity.mjs';
@@ -43,4 +44,12 @@ test('fails if homepage links to a stylesheet missing from the build', () => {
 
 test('fails if homepage has no styles at all', () => {
   assert.throws(() => validateHomepageStylesheetLinks('<head></head>', tmpdir()), /no stylesheet/);
+});
+
+test('extracts inline <style> blocks for integrity validation', () => {
+  const html = `<head><style>${goodCss}</style></head>`;
+  const extracted = extractInlineStyles(html);
+  const result = validateCssIntegrity(extracted);
+  assert.equal(result.valid, true);
+  assert.deepEqual(validateHomepageStylesheetLinks(html, tmpdir()), []);
 });
